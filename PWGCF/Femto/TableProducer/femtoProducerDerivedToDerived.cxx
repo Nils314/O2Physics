@@ -21,6 +21,9 @@
 #include "PWGCF/Femto/Core/trackBuilder.h"
 #include "PWGCF/Femto/Core/twoTrackResonanceBuilder.h"
 #include "PWGCF/Femto/Core/v0Builder.h"
+#include "PWGCF/Femto/Core/photonBuilder.h"
+#include "PWGCF/Femto/Core/twoPhotonResonanceBuilder.h"
+#include "PWGCF/Femto/Core/twoTrackTwoPhotonResonanceBuilder.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
 #include <Framework/AnalysisDataModel.h>
@@ -72,6 +75,9 @@ using FemtoSigmaPlus = o2::soa::Join<o2::aod::FSigmaPlus, o2::aod::FSigmaPlusMas
 using FemtoSigmaPlusExtended = o2::soa::Join<FemtoSigmaPlus, o2::aod::FSigmaPlusExtras>;
 using FemtoSigmaPlusPcm = o2::soa::Join<o2::aod::FSigmaPlusPcm, o2::aod::FSigmaPlusPcmMasks, o2::aod::FSigmaPlusPcmMlScores>;
 using FemtoSigmaPlusPcmExtended = o2::soa::Join<FemtoSigmaPlusPcm, o2::aod::FSigmaPlusPcmExtras>;
+using FemtoPhotons = o2::soa::Join<o2::aod::FPhotons, o2::aod::FPhotonMasks>;
+using FemtoPi0s = o2::soa::Join<o2::aod::FPi0s, o2::aod::FPi0Masks>;
+using FemtoOmegaMesons = o2::soa::Join<o2::aod::FOmegaMesons, o2::aod::FOmegaMesonMasks>;
 
 using FemtoMcTracks = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
 // opt-in: carries the packed purity tables and FTrackDcas through to the re-written MC output --
@@ -110,6 +116,9 @@ struct FemtoProducerDerivedToDerived {
     o2::framework::Preslice<femtotables::FemtoXisWithFitVars> perColXisWithFitVars = o2::aod::femtobase::stored::fColId;
     o2::framework::Preslice<femtotables::FemtoOmegas> perColOmegas = o2::aod::femtobase::stored::fColId;
     o2::framework::Preslice<femtotables::FemtoOmegasWithFitVars> perColOmegasWithFitVars = o2::aod::femtobase::stored::fColId;
+    o2::framework::Preslice<femtotables::FemtoPhotons> perColPhotons = o2::aod::femtobase::stored::fColId;
+    o2::framework::Preslice<femtotables::FemtoPi0s> perColPi0s = o2::aod::femtobase::stored::fColId;
+    o2::framework::Preslice<femtotables::FemtoOmegaMesons> perColOmegaMesons = o2::aod::femtobase::stored::fColId;
     o2::framework::Preslice<femtotables::FemtoMcTracks> perColMcTracks = o2::aod::femtobase::stored::fColId;
     o2::framework::Preslice<femtotables::FemtoMcTracksWithFitVars> perColMcTracksWithFitVars = o2::aod::femtobase::stored::fColId;
     o2::framework::Preslice<femtotables::FemtoMcLambdas> perColMcLambdas = o2::aod::femtobase::stored::fColId;
@@ -130,6 +139,9 @@ struct FemtoProducerDerivedToDerived {
     twotrackresonancebuilder::TwoTrackResonanceBuilderDerivedToDerived resonanceBuilder;
     kinkbuilder::KinkBuilderDerivedToDerived kinkBuilder;
     cascadebuilder::CascadeBuilderDerivedToDerived cascadeBuilder;
+    photonbuilder::PhotonBuilderDerivedToDerived photonBuilder;
+    twophotonresonancebuilder::TwoPhotonResonanceBuilderDerivedToDerived twoPhotonResonanceBuilder;
+    twotracktwophotonresonancebuilder::TwoTrackTwoPhotonResonanceBuilderDerivedToDerived twoTrackTwoPhotonResonanceBuilder;
     mcbuilder::McBuilderDerivedToDerived mcBuilder;
   } builders;
 
@@ -202,6 +214,21 @@ struct FemtoProducerDerivedToDerived {
   o2::framework::Partition<femtotables::FemtoOmegas> omegaPartition = MAKE_CASCADE_PARTITION(omegaSelection);
   o2::framework::Partition<femtotables::FemtoOmegasWithFitVars> omegaWithFitVarsPartition = MAKE_CASCADE_PARTITION(omegaSelection);
 
+  // photon builder
+  photonbuilder::PhotonBuilderDerivedToDerivedProducts photonBuilderProducts;
+  photonbuilder::ConfPhotonTablesDerivedToDerived confPhotonBuilder;
+
+  // two-photon resonance builder
+  twophotonresonancebuilder::TwoPhotonResonanceBuilderDerivedToDerivedProducts twoPhotonResonanceBuilderProducts;
+  twophotonresonancebuilder::ConfTwoPhotonResonanceTablesDerivedToDerived confTwoPhotonResonanceBuilder;
+
+  // two-track-two-photon resonance builder
+  twotracktwophotonresonancebuilder::TwoTrackTwoPhotonResonanceBuilderDerivedToDerivedProducts twoTrackTwoPhotonResonanceBuilderProducts;
+  twotracktwophotonresonancebuilder::ConfTwoTrackTwoPhotonResonanceTablesDerivedToDerived  confTwoTrackTwoPhotonResonanceBuilder;
+
+  twotracktwophotonresonancebuilder::ConfOmegaMesonSelection1 omegaMesonSelection;
+  o2::framework::Partition<femtotables::FemtoOmegaMesons> omegaMesonPartition = MAKE_TWOTRACKTWOPHOTONRESONANCE_PARTITION(omegaMesonSelection);
+
   // mc builder
   mcbuilder::McBuilderDerivedToDerivedProducts mcBuilderProducts;
   mcbuilder::ConfMcTablesDerivedToDerived confMcBuilder;
@@ -240,7 +267,8 @@ struct FemtoProducerDerivedToDerived {
       static_cast<int>(doprocessTracksSigmaPlusMc) + static_cast<int>(doprocessTracksSigmaPlusExtendedMc) +
       static_cast<int>(doprocessTracksSigmaPlusPcmMc) + static_cast<int>(doprocessTracksSigmaPlusPcmExtendedMc) +
       static_cast<int>(doprocessLambdasMcWithFitVars) + static_cast<int>(doprocessTracksLambdasMcWithFitVars) +
-      static_cast<int>(doprocessTracksXisMcWithFitVars) + static_cast<int>(doprocessLambdasXisMcWithFitVars);
+      static_cast<int>(doprocessTracksXisMcWithFitVars) + static_cast<int>(doprocessLambdasXisMcWithFitVars) + 
+      static_cast<int>(doprocessTracksOmegaMesons);
     if (activeProcesses != 1) {
       LOG(fatal) << "Exactly one process function must be activated (got " << activeProcesses << ").";
     }
@@ -259,7 +287,8 @@ struct FemtoProducerDerivedToDerived {
       doprocessTracksRho0 || doprocessTracksPhi ||
       doprocessTracksMcWithFitVars || doprocessTracksSigmaMc || doprocessTracksSigmaPlusMc ||
       doprocessTracksSigmaPlusExtendedMc || doprocessTracksSigmaPlusPcmMc || doprocessTracksSigmaPlusPcmExtendedMc ||
-      doprocessTracksLambdasMcWithFitVars || doprocessTracksXisMcWithFitVars;
+      doprocessTracksLambdasMcWithFitVars || doprocessTracksXisMcWithFitVars ||
+      doprocessTracksOmegaMesons;
 
     const bool needsV0Builder =
       doprocessTracksLambdas || doprocessTracksWithMassLambdas || doprocessTracksLambdasWithFitVars ||
@@ -287,6 +316,8 @@ struct FemtoProducerDerivedToDerived {
       doprocessTracksSigmaPlusExtendedMc || doprocessTracksSigmaPlusPcmMc || doprocessTracksSigmaPlusPcmExtendedMc ||
       doprocessLambdasMcWithFitVars || doprocessTracksLambdasMcWithFitVars || doprocessTracksXisMcWithFitVars || doprocessLambdasXisMcWithFitVars;
 
+    const bool needsTwoTrackTwoPhotonResonanceBuilder = doprocessTracksOmegaMesons;
+
     // skip init() entirely for builders the active process doesn't touch: their limit
     // members default to 0 and are only ever read by the collisionHasTooFew*/process*
     // methods that the active process also doesn't call, so leaving them uninitialized
@@ -309,6 +340,9 @@ struct FemtoProducerDerivedToDerived {
     }
     if (needsMcBuilder) {
       builders.mcBuilder.init(confMcBuilder);
+    }
+    if (needsTwoTrackTwoPhotonResonanceBuilder) {
+      builders.twoTrackTwoPhotonResonanceBuilder.init(confTwoTrackTwoPhotonResonanceBuilder);
     }
     builders.collisionBuilder.init(confCollisionDownsampling);
   }
@@ -683,6 +717,23 @@ struct FemtoProducerDerivedToDerived {
     }
   }
   PROCESS_SWITCH(FemtoProducerDerivedToDerived, processLambdasXisWithFitVars, "Process lambdas and xis, carrying through their fraction-extraction tables", false);
+
+  void processTracksOmegaMesons(femtotables::FilteredFemtoCollisions const& cols, femtotables::FemtoTracks const& tracks, femtotables::FemtoOmegaMesons const& omegaMesons, femtotables::FemtoPi0s const& pi0s, femtotables::FemtoPhotons const& photons)
+  {
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      if (builders.trackBuilder.collisionHasTooFewTracks(col, tracks, trackPartition1, trackPartition2, cache) || builders.twoTrackTwoPhotonResonanceBuilder.collisionHasTooFewOmegaMesons(col, omegaMesons, omegaMesonPartition, cache)) {
+        continue;
+      }
+      if (builders.collisionBuilder.collisionFailsDownsampling()) {
+        continue;
+      }
+      builders.collisionBuilder.processCollision(col, collisionBuilderProducts);
+      builders.trackBuilder.processTracks(col, tracks, trackPartition1, trackPartition2, cache, trackBuilderProducts, collisionBuilderProducts);
+      builders.twoTrackTwoPhotonResonanceBuilder.processOmegaMesons(col, omegaMesons, tracks, pi0s, photons, omegaMesonPartition, builders.trackBuilder, builders.twoPhotonResonanceBuilder, builders.photonBuilder, cache, twoTrackTwoPhotonResonanceBuilderProducts, trackBuilderProducts, twoPhotonResonanceBuilderProducts, photonBuilderProducts, collisionBuilderProducts);
+    }
+  }
+  PROCESS_SWITCH(FemtoProducerDerivedToDerived, processTracksOmegaMesons, "Process omega mesons and tracks", false);
 
   // mc processing
   void processTracksMcWithFitVars(femtotables::FilteredFemtoMcCollisions const& cols,

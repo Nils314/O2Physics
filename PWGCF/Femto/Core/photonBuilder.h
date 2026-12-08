@@ -409,5 +409,75 @@ class PhotonBuilder
   bool mProducePhotonExtras = false;
 };
 
+struct ConfPhotonTablesDerivedToDerived : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("PhotonTables");
+  o2::framework::Configurable<int> limitPhoton{"limitPhotons", 1, "Require at least this many photons in the collision. Set to 0 to skip photons entirely (not written to output)."};
+};
+
+struct PhotonBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
+  o2::framework::Produces<o2::aod::StoredFPhotons> producedPhotons;
+  o2::framework::Produces<o2::aod::StoredFPhotonMasks> producedPhotonMasks;
+};
+
+class PhotonBuilderDerivedToDerived
+{
+  public:
+  template <typename T>
+  void init(T& config)
+  {
+    mLimitPhoton = config.limitPhoton.value;
+
+    if (mLimitPhoton < 0) {
+      LOG(fatal) << "Photon limits must be non-negative (got " << mLimitPhoton << "). Breaking...";
+    }
+    if (mLimitPhoton == 0) {
+      LOG(fatal) << "Photon limits are 0. Breaking...";
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void processPhotons(T1& col, T2& /*photonTable*/, T3& partitionPhoton, T4& cache, T5& newPhotonTable, T6& newCollisionTable)
+  {
+    if (mLimitPhoton > 0) {
+      auto photonSlice = partitionPhoton->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+      for (auto const& photon : photonSlice) {
+        this->fillPhoton(photon, newPhotonTable, newCollisionTable);
+      }
+    }
+  }
+
+  /// Fill a photon into the output table, or return its index if it was already filled.
+  /// \return index of the photon in the produced photon table
+  template <typename T1, typename T2, typename T3>
+  int64_t fillPhoton(T1 const& photon, T2& photonProducts, T3& collisionProducts)
+  {
+    auto index = utils::getIndex(photon.globalIndex(), indexMap);
+    if (index) { // protect against double filling
+      return index.value();
+    }
+
+    photonProducts.producedPhotons(collisionProducts.producedCollision.lastIndex(),
+                                 photon.pt(),
+                                 photon.eta(),
+                                 photon.phi());
+    photonProducts.producedPhotonMasks(photon.mask());
+
+    const int64_t idx = photonProducts.producedPhotons.lastIndex();
+    indexMap.emplace(photon.globalIndex(), idx);
+    return idx;
+  }
+
+  template <typename T1, typename T2, typename T3>
+  int64_t getDaughterIndex(const T1& daughter, T2& photonProducts, T3& collisionProducts)
+  {
+    return this->fillPhoton(daughter, photonProducts, collisionProducts);
+  }
+
+  private:
+  int mLimitPhoton = 0;
+
+  std::unordered_map<int64_t, int64_t> indexMap; // for mapping tracks to daughters of lambdas, cascades and resonances ...
+};
+
 } // namespace o2::analysis::femto::photonbuilder
 #endif // PWGCF_FEMTO_CORE_PHOTONBUILDER_H_

@@ -242,5 +242,163 @@ class TwoPhotonResonanceBuilder
   bool mProduceEtaMasks = false;
 };
 
+struct ConfTwoPhotonResonanceTablesDerivedToDerived : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("TwoPhotonResonanceTables");
+  o2::framework::Configurable<int> limitPi0{"limitPi0", 1, "Require at least this many pi0s in the collision. Set to 0 to skip pi0s entirely (not written to output)."};
+  o2::framework::Configurable<int> limitEta{"limitEta", 1, "Require at least this many etas in the collision. Set to 0 to skip etas entirely (not written to output)."};
+};
+
+struct TwoPhotonResonanceBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
+  o2::framework::Produces<o2::aod::StoredFPi0s> producedPi0s;
+  o2::framework::Produces<o2::aod::StoredFPi0Masks> producedPi0Masks;
+  o2::framework::Produces<o2::aod::StoredFEtas> producedEtas;
+  o2::framework::Produces<o2::aod::StoredFEtaMasks> producedEtaMasks;
+};
+
+class TwoPhotonResonanceBuilderDerivedToDerived
+{
+ public:
+  template <typename T>
+  void init(T& config)
+  {
+    mLimitPi0 = config.limitPi0.value;
+    mLimitEta = config.limitEta.value;
+
+    if (mLimitPi0 < 0 || mLimitEta < 0) {
+      LOG(fatal) << "Two-photon resonance limits must be non-negative (got " << mLimitPi0 << " and " << mLimitEta << "). Breaking...";
+    }
+    if (mLimitPi0 == 0 && mLimitEta == 0) {
+      LOG(fatal) << "Both Pi0 limit and Eta limit are 0. Breaking...";
+    }
+  }
+
+  template <modes::TwoPhotonResonance resoType, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  int64_t getNeutralDaughterIndex(T1 const& neutralDaughter, T2& neutralTrackProducts, T3 const& photon1, T3 const& photon2, T4& photonProducts, T5& photonBuilder, T6& collisionProducts)
+  {
+    return this->template fillNeutralTrack<resoType>(neutralDaughter, neutralTrackProducts, photon1, photon2, photonProducts, photonBuilder, collisionProducts);
+  }
+
+  /// Fill a neutral track into the output table, or return its index if it was already filled.
+  /// \return index of the track in the produced track table
+  template <modes::TwoPhotonResonance resoType, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  int64_t fillNeutralTrack(T1 const& neutralTrack, T2& neutralTrackProducts, T3 const& photon1, T3 const& photon2, T4& photonProducts, T5& photonBuilder, T6& collisionProducts)
+  {
+    auto index = utils::getIndex(neutralTrack.globalIndex(), indexMap);
+    if (index) { // protect against double filling
+      return index.value();
+    }
+
+    int64_t dau1Index = photonBuilder.getDaughterIndex(photon1, photonProducts, collisionProducts);
+    int64_t dau2Index = photonBuilder.getDaughterIndex(photon2, photonProducts, collisionProducts);
+    int64_t idx = 0;
+
+    if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kPi0)) {
+      neutralTrackProducts.producedPi0s(collisionProducts.producedCollision.lastIndex(),
+                                          neutralTrack.pt(),
+                                          neutralTrack.eta(),
+                                          neutralTrack.phi(),
+                                          neutralTrack.mass(),
+                                          dau1Index,
+                                          dau2Index);
+      neutralTrackProducts.producedPi0Masks(neutralTrack.maskDau());
+      idx = neutralTrackProducts.producedPi0s.lastIndex();
+    }
+
+    if constexpr (modes::isEqual(resoType, modes::TwoPhotonResonance::kEta)) {
+      neutralTrackProducts.producedEtas(collisionProducts.producedCollision.lastIndex(),
+                                          neutralTrack.pt(),
+                                          neutralTrack.eta(),
+                                          neutralTrack.phi(),
+                                          neutralTrack.mass(),
+                                          dau1Index,
+                                          dau2Index);
+      neutralTrackProducts.producedEtaMasks(neutralTrack.maskDau());
+      idx = neutralTrackProducts.producedEtas.lastIndex();
+    }
+    indexMap.emplace(neutralTrack.globalIndex(), idx);
+    return idx;
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool collisionHasTooFewPi0s(T1 const& col, T2 const& /*pi0Table*/, T3& partitionPi0, T4& cache)
+  {
+    if (mLimitPi0 == 0) { // Pi0s disabled, cannot reject on them
+      return false;
+    }
+    auto pi0Slice = partitionPi0->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    return pi0Slice.size() < static_cast<int64_t>(mLimitPi0);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool collisionHasTooFewEtas(T1 const& col, T2 const& /*etaTable*/, T3& partitionEta, T4& cache)
+  {
+    if (mLimitEta == 0) { // Etas disabled, cannot reject on them
+      return false;
+    }
+    auto etaSlice = partitionEta->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    return etaSlice.size() < static_cast<int64_t>(mLimitEta);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
+  void processPi0s(T1 const& col, T2 const& /*pi0Table*/, T3 const& oldPhotonTable, T4& partitionPi0, T5& photonBuilder, T6& cache, T7& newPi0Table, T8& newPhotonTable, T9& newCollisionTable)
+  {
+    if (mLimitPi0 == 0) { // Pi0s disabled
+      return;
+    }
+
+    auto pi0Slice = partitionPi0->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+
+    for (auto const& pi0 : pi0Slice) {
+      auto dau1 = oldPhotonTable.rawIteratorAt(utils::daughterRow(pi0.dau1Id(), oldPhotonTable));
+      auto dau2 = oldPhotonTable.rawIteratorAt(utils::daughterRow(pi0.dau2Id(), oldPhotonTable));
+
+      int64_t dau1Index = photonBuilder.getDaughterIndex(dau1, newPhotonTable, newCollisionTable);
+      int64_t dau2Index = photonBuilder.getDaughterIndex(dau2, newPhotonTable, newCollisionTable);
+
+      newPi0Table.producedPi0s(newCollisionTable.producedCollision.lastIndex(),
+                                 pi0.pt(),
+                                 pi0.eta(),
+                                 pi0.phi(),
+                                 pi0.mass(),
+                                 dau1Index,
+                                 dau2Index);
+      newPi0Table.producedPi0Masks(pi0.maskDau());
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
+  void processEtas(T1 const& col, T2 const& /*etaTable*/, T3 const& oldPhotonTable, T4& partitionEta, T5& photonBuilder, T6& cache, T7& newEtaTable, T8& newPhotonTable, T9& newCollisionTable)
+  {
+    if (mLimitEta == 0) { // Etas disabled
+      return;
+    }
+
+    auto etaSlice = partitionEta->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+
+    for (auto const& eta : etaSlice) {
+      auto dau1 = oldPhotonTable.rawIteratorAt(utils::daughterRow(eta.dau1Id(), oldPhotonTable));
+      auto dau2 = oldPhotonTable.rawIteratorAt(utils::daughterRow(eta.dau2Id(), oldPhotonTable));
+
+      int64_t dau1Index = photonBuilder.getDaughterIndex(dau1, newPhotonTable, newCollisionTable);
+      int64_t dau2Index = photonBuilder.getDaughterIndex(dau2, newPhotonTable, newCollisionTable);
+
+      newEtaTable.producedEtas(newCollisionTable.producedCollision.lastIndex(),
+                               eta.pt(),
+                               eta.eta(),
+                               eta.phi(),
+                               eta.mass(),
+                               dau1Index,
+                               dau2Index);
+      newEtaTable.producedPhiMasks(eta.maskDau());
+    }
+  }
+
+ private:
+  int mLimitPi0 = 0;
+  int mLimitEta = 0;
+
+  std::unordered_map<int64_t, int64_t> indexMap; // for mapping neutral tracks to daughters of omegas ...
+};
+
 } // namespace o2::analysis::femto::twophotonresonancebuilder
 #endif // PWGCF_FEMTO_CORE_TWOPHOTONRESONANCEBUILDER_H_
