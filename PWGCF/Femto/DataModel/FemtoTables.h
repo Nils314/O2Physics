@@ -1047,9 +1047,11 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FPi0s_001, "FPI0", 1, //! femto pi0s
                                    femtobase::dynamic::Pz<femtobase::stored::Pt, femtobase::stored::Eta>,
                                    femtobase::dynamic::Theta<femtobase::stored::Eta>);
 using FPi0s = FPi0s_001;
+using StoredFPi0s = StoredFPi0s_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FPi0Masks_001, "FPI0MASK", 1, //! mask for pi0s
                                    femtotwophotonresonances::MaskDau);
 using FPi0Masks = FPi0Masks_001;
+using StoredFPi0Masks = StoredFPi0Masks_001;
 
 // table for etas (-> gamma gamma)
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FEtas_001, "FETA", 1, //! femto etas
@@ -1067,9 +1069,11 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FEtas_001, "FETA", 1, //! femto etas
                                    femtobase::dynamic::Pz<femtobase::stored::Pt, femtobase::stored::Eta>,
                                    femtobase::dynamic::Theta<femtobase::stored::Eta>);
 using FEtas = FEtas_001;
+using StoredFEtas = StoredFEtas_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FEtaMasks_001, "FETAMASK", 1, //! mask for etas
                                    femtotwophotonresonances::MaskDau);
 using FEtaMasks = FEtaMasks_001;
+using StoredFEtaMasks = StoredFEtaMasks_001;
 
 namespace femtotwotracktwophotonresonances
 {
@@ -1107,6 +1111,7 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesons_001, "FOMEMES", 1, //! femto ome
                                    femtobase::dynamic::Pz<femtobase::stored::Pt, femtobase::stored::Eta>,
                                    femtobase::dynamic::Theta<femtobase::stored::Eta>);
 using FOmegaMesons = FOmegaMesons_001;
+using StoredFOmegaMesons = StoredFOmegaMesons_001;
 DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesonMasks_001, "FOMEMESMASK", 1, //! mask for omega mesons
                                    femtotwotracktwophotonresonances::MaskPosDau,
                                    femtotwotracktwophotonresonances::PosDauHasHighMomentum,
@@ -1114,6 +1119,7 @@ DECLARE_SOA_TABLE_STAGED_VERSIONED(FOmegaMesonMasks_001, "FOMEMESMASK", 1, //! m
                                    femtotwotracktwophotonresonances::NegDauHasHighMomentum,
                                    femtotwotracktwophotonresonances::MaskNeutralDau);
 using FOmegaMesonMasks = FOmegaMesonMasks_001;
+using StoredFOmegaMesonMasks = StoredFOmegaMesonMasks_001;
 
 namespace femtokinks
 {

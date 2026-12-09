@@ -231,5 +231,81 @@ class TwoTrackTwoPhotonResonanceBuilder
   bool mProduceOmegaMesonMasks = false;
 };
 
+struct ConfTwoTrackTwoPhotonResonanceTablesDerivedToDerived : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("TwoTrackTwoPhotonResonanceTables");
+  o2::framework::Configurable<int> limitOmegaMeson{"limitOmegaMeson", 1, "Require at least this many omega mesons in the collision. Set to 0 to skip omega mesons entirely (not written to output)."};
+};
+
+struct TwoTrackTwoPhotonResonanceBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
+  o2::framework::Produces<o2::aod::StoredFOmegaMesons> producedOmegaMesons;
+  o2::framework::Produces<o2::aod::StoredFOmegaMesonMasks> producedOmegaMesonMasks;
+};
+
+class TwoTrackTwoPhotonResonanceBuilderDerivedToDerived
+{
+  public:
+  template <typename T>
+  void init(T& config)
+  {
+    mLimitOmegaMeson = config.limitOmegaMeson.value;
+
+    if (mLimitOmegaMeson < 0) {
+      LOG(fatal) << "Two-track-two-photon resonance limits must be non-negative (got " << mLimitOmegaMeson << "). Breaking...";
+    }
+    if (mLimitOmegaMeson == 0) {
+      LOG(fatal) << "The omega meson limit is 0. Breaking...";
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool collisionHasTooFewOmegaMesons(T1 const& col, T2 const& /*omegaMesonTable*/, T3& partitionOmegaMeson, T4& cache)
+  {
+    if (mLimitOmegaMeson == 0) { // Omega mesons disabled, cannot reject on them
+      return false;
+    }
+    auto omegaMesonSlice = partitionOmegaMeson->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    return omegaMesonSlice.size() < static_cast<int64_t>(mLimitOmegaMeson);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14, typename T15>
+  void processOmegaMesons(T1 const& col, T2 const& /*omegaMesonTable*/, T3 const& oldTrackTable, T4 const& oldNeutralDauTable, T5 const& oldPhotonTable, T6& partitionOmegaMeson, T7& trackBuilder, T8& twoPhotonResonanceBuilder, T9& photonBuilder, T10& cache, T11& newOmegaMesonTable, T12& newTrackTable, T13& newNeutralTrackTable, T14& newPhotonTable, T15& newCollisionTable)
+  {
+    if (mLimitOmegaMeson == 0) { // Omega mesons disabled
+      return;
+    }
+
+    auto omegaMesonSlice = partitionOmegaMeson->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+
+    for (auto const& omegaMeson : omegaMesonSlice) {
+      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(omegaMeson.posDauId(), oldTrackTable));
+      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(omegaMeson.negDauId(), oldTrackTable));
+      auto neutralDaughter = oldNeutralDauTable.rawIteratorAt(utils::daughterRow(omegaMeson.neutralDauId(), oldNeutralDauTable));
+      auto photon1 = oldPhotonTable.rawIteratorAt(utils::daughterRow(neutralDaughter.dau1Id(), oldPhotonTable));
+      auto photon2 = oldPhotonTable.rawIteratorAt(utils::daughterRow(neutralDaughter.dau2Id(), oldPhotonTable));
+
+      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
+      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t neutralDaughterIndex = twoPhotonResonanceBuilder.template getNeutralDaughterIndex<modes::TwoPhotonResonance::kPi0>(neutralDaughter, newNeutralTrackTable, photon1, photon2, newPhotonTable, photonBuilder, newCollisionTable); // PLACEHOLDER
+
+      newOmegaMesonTable.producedOmegaMesons(newCollisionTable.producedCollision.lastIndex(),
+                                 omegaMeson.pt(),
+                                 omegaMeson.eta(),
+                                 omegaMeson.phi(),
+                                 omegaMeson.mass(),
+                                 posDaughterIndex,
+                                 negDaughterIndex,
+                                 neutralDaughterIndex);
+      newOmegaMesonTable.producedOmegaMesonMasks(omegaMeson.maskPosDau(),
+                                     omegaMeson.posDauHasHighMomentum(),
+                                     omegaMeson.maskNegDau(),
+                                     omegaMeson.negDauHasHighMomentum(),
+                                     omegaMeson.maskNeutralDau());
+    }
+  }
+
+  private:
+  int mLimitOmegaMeson = 0;
+};
+
 } // namespace o2::analysis::femto::twotracktwophotonresonancebuilder
 #endif // PWGCF_FEMTO_CORE_TWOTRACKTWOPHOTONRESONANCEBUILDER_H_
